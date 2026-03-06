@@ -29,7 +29,6 @@ buildscript {
 
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
-
 apply plugin: "com.facebook.react"
 
 android {
@@ -44,6 +43,7 @@ android {
 
   buildFeatures {
     buildConfig true
+    prefab true
   }
 
   buildTypes {
@@ -63,5 +63,7 @@ android {
 }
 
 dependencies {
-  implementation "com.facebook.react:react-android"
+  implementation("com.facebook.react:react-android")
+  implementation fileTree(dir: "libs", include: ["*.aar"]) // 加载arr包
+  implementation 'com.alibaba:fastjson:1.2.83' // 依赖fastjson
 }

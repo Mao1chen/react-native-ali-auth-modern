@@ -1,0 +1,15 @@
+# 忽略开发和测试目录
+example/
+__tests__/
+scripts/
+
+# 忽略构建缓存
+**/android/build/
+**/ios/build/
+**/.gradle/
+node_modules/
+
+# 忽略配置文件
+.eslintrc.js
+.prettierrc
+tsconfig.json
