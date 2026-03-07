@@ -1,123 +1,299 @@
 # react-native-ali-auth-modern
 
-Aliyun One-Pass Login (Mobile Number Auth) for React Native.
-Supports TurboModule, RN 0.81+, and Expo 54+.
+[English](./README_EN.md)
 
-阿里云本机号码一键登录 React Native 插件。基于最新 React Native 架构 (TurboModules) 构建，支持 React Native 0.81+ 和 Expo 54+。
-
-## 特性
-
-- **TurboModule 架构**: 采用 React Native 最新架构，实现极致的跨线程通信性能。
-- **现代化支持**: 专为 React Native 0.81 及以上版本设计。
-- **全平台支持**: 同时支持 iOS 和 Android 平台。
-- **高度同步**: API 简洁清晰，利用 Promise 进行异步处理。
-- **TypeScript**: 100% TypeScript 编写，提供完整的类型提示。
+阿里云号码认证（一键登录）React Native 模块，基于 TurboModule 架构，支持 React Native 0.81+、Expo 54+。
 
 ## 安装
 
-由于本插件基于 TurboModule 架构，只支持启用了新架构（New Architecture）的 React Native 项目。
-
-```sh
+```bash
 npm install react-native-ali-auth-modern
-# 或者
+# 或
 yarn add react-native-ali-auth-modern
 ```
 
 ### iOS
 
-在 iOS 目录下执行 pod install：
-
-```sh
+```bash
 cd ios && pod install
 ```
 
-## 使用方法
+### Android
 
-### 1. 初始化 SDK
+无需额外配置，自动链接。
 
-在调起授权页之前，需要使用从阿里云控制台获取的秘钥（Auth Code）初始化 SDK。
-建议在 `App.tsx` 的生命周期早期或者入口处进行初始化。
+## 最佳实践
 
 ```typescript
-import React, { useEffect } from 'react';
-import { Platform } from 'react-native';
-import { init } from 'react-native-ali-auth-modern';
+import {
+  init,
+  login,
+  quitLoginPage,
+  checkEnvAvailable,
+  accelerateLoginPage,
+  AliAuthErrorCode,
+  AliAuthType,
+} from 'react-native-ali-auth-modern';
 
-export default function App() {
-  useEffect(() => {
-    // 替换为您在阿里云后台申请的各平台秘钥
-    const authCode = Platform.select({
-      android: 'YOUR_ANDROID_AUTH_CODE',
-      ios: 'YOUR_IOS_AUTH_CODE',
-      default: '',
-    });
+// App 启动时初始化（只需调用一次）
+await init('你的阿里云秘钥');
 
-    init(authCode)
-      .then(() => console.log('阿里云本机号码认证 SDK 初始化成功'))
-      .catch((e) => console.error('SDK 初始化失败', e));
-  }, []);
+// 检查环境是否支持一键登录
+await checkEnvAvailable(AliAuthType.LOGIN);
 
-  // ...
+// 预热授权页（加速后续 login 弹起速度）
+await accelerateLoginPage(3);
+
+// 用户点击登录
+try {
+  const token = await login({
+    mainColor: '#007AFF',
+    loginBtnText: '本机号码一键登录',
+    privacyName: '隐私协议',
+    privacyUrl: 'https://example.com/privacy',
+    privacyAlertIsNeedShow: true,
+    privacyAlertBtnContent: '同意并继续',
+  });
+
+  // 拿 token 去后端换手机号
+  const { phone, jwt } = await api.verifyPhoneToken(token);
+
+  // 关闭授权页 → 跳转主页
+  quitLoginPage();
+  navigation.replace('Home');
+} catch (e: any) {
+  quitLoginPage();
+  if (e.code === AliAuthErrorCode.USER_CANCEL) {
+    // 用户取消，静默处理
+  } else {
+    Alert.alert('登录失败', e.message);
+  }
 }
 ```
 
-### 2. 拉起授权页并获取 Token
+## API
 
-调用 `login` 方法拉起一键登录授权页。您可以传入可选的 UI 配置来修改授权页颜色和自定义协议。
+### init(code)
 
-当用户同意协议并点击授权后，Promise 将 Resolve 获取到的 Token。接着您可以将该 Token 发送到您的服务端换取真实手机号。
+初始化 SDK，App 生命周期内调用一次。
 
-```typescript
-import { login, quitLoginPage } from 'react-native-ali-auth-modern';
+| 参数 | 类型     | 说明                        |
+| ---- | -------- | --------------------------- |
+| code | `string` | 阿里云控制台获取的 App 秘钥 |
 
-const handleLogin = async () => {
-  try {
-    const token = await login({
-      mainColor: '#2eccfa', // 主题色（支持 Hex）
-      privacyName: '隐私协议', // 自定义协议名称
-      privacyUrl: 'https://www.aliyun.com', // 自定义协议链接
-    });
+返回 `Promise<boolean>`
 
-    console.log('获取 Token 成功:', token);
+### login(config)
 
-    // TODO: 将 token 发送到后端服务器换取手机手机号
-  } catch (error) {
-    console.error('登录被用户取消或发生错误', error);
-  } finally {
-    // 如果想要手动退出登录页面可以调用此方法
-    // 通常点击左上角返回按钮会自动退出
-    // quitLoginPage();
-  }
-};
-```
+拉起授权页并获取登录 Token。
 
-## API 参考
+返回 `Promise<string>` — 成功返回 Token 字符串
 
-### `init(code: string): Promise<boolean>`
+### quitLoginPage()
 
-初始化阿里云 SDK。
+关闭授权页。由 JS 层主动调用，控制关闭时机。
 
-- **`code`** (string): 阿里云控制台获取的秘钥。
-- **Returns**: Promise 解析为 boolean 类型，代表初始化是否成功。
+### checkEnvAvailable(type)
 
-### `login(config?: AliAuthUIConfig): Promise<string>`
+检查当前环境是否支持一键登录或号码校验。
 
-拉起授权页一键登录并获取 Token。
+| 参数 | 类型     | 说明                                                                                |
+| ---- | -------- | ----------------------------------------------------------------------------------- |
+| type | `number` | `1` = 本机号码校验，`2` = 一键登录。可用 `AliAuthType.VERIFY` / `AliAuthType.LOGIN` |
 
-- **`config`** (AliAuthUIConfig, Optional):
-  - `mainColor?: string`: 授权页面的主要控制色，支持十六进制色值（如 `#2eccfa`）。
-  - `privacyName?: string`: 开发者自定义隐私协议的名称。
-  - `privacyUrl?: string`: 开发者自定义隐私协议的 URL 链接。
-- **Returns**: Promise 解析为 string 类型的 Token，可用于服务端换取真实手机号。若用户取消登录或发生错误将会被 reject。
+返回 `Promise<boolean>`
 
-### `quitLoginPage(): void`
+### accelerateLoginPage(timeout)
 
-手动销毁/退出授权页面。通常情况下，授权页有自带的返回按钮，但在某些自定义场景下，您可以在获取 Token 成功后手动调用此 API 来关闭授权页。
+预热授权页，提前调用可让 `login()` 秒弹授权页。
+
+| 参数    | 类型     | 默认值 | 说明           |
+| ------- | -------- | ------ | -------------- |
+| timeout | `number` | `3`    | 超时时间（秒） |
+
+返回 `Promise<boolean>`
+
+### accelerateVerify(timeout)
+
+预热本机号码校验。
+
+| 参数    | 类型     | 默认值 | 说明           |
+| ------- | -------- | ------ | -------------- |
+| timeout | `number` | `3`    | 超时时间（秒） |
+
+返回 `Promise<boolean>`
+
+### getVerifyToken(timeout)
+
+获取本机号码校验 Token（不弹 UI，直接校验当前手机号）。
+
+| 参数    | 类型     | 默认值 | 说明           |
+| ------- | -------- | ------ | -------------- |
+| timeout | `number` | `3`    | 超时时间（秒） |
+
+返回 `Promise<string>`
+
+### getVersion()
+
+获取 SDK 版本号。
+
+返回 `Promise<string>`
+
+### getCurrentCarrierName()
+
+获取当前运营商名称。仅 Android 有效，iOS 返回空字符串。
+
+返回 `Promise<string>`
+
+### hideLoginLoading()
+
+手动隐藏登录按钮的 loading 动画。
+
+### setCheckboxIsChecked(checked)
+
+设置授权页协议 checkbox 的选中状态。
+
+| 参数    | 类型      | 说明     |
+| ------- | --------- | -------- |
+| checked | `boolean` | 是否选中 |
+
+### queryCheckBoxIsChecked()
+
+查询协议 checkbox 是否勾选。
+
+返回 `Promise<boolean>`
+
+### closePrivacyAlertView()
+
+关闭二次授权确认弹窗。
+
+## AliAuthUIConfig 参数
+
+`login()` 方法接收的 UI 配置对象，所有参数均为可选。
+
+### 导航栏
+
+| 参数            | 类型      | 说明                  |
+| --------------- | --------- | --------------------- |
+| navColor        | `string`  | 导航栏背景颜色（hex） |
+| navTitle        | `string`  | 导航栏标题文字        |
+| navTitleColor   | `string`  | 导航栏标题颜色（hex） |
+| navTitleSize    | `number`  | 导航栏标题字号        |
+| navIsHidden     | `boolean` | 是否隐藏导航栏        |
+| hideNavBackItem | `boolean` | 是否隐藏返回按钮      |
+
+### Logo
+
+| 参数         | 类型      | 说明          |
+| ------------ | --------- | ------------- |
+| logoIsHidden | `boolean` | 是否隐藏 Logo |
+| logoWidth    | `number`  | Logo 宽度     |
+| logoHeight   | `number`  | Logo 高度     |
+
+### 号码
+
+| 参数        | 类型     | 说明                  |
+| ----------- | -------- | --------------------- |
+| numberColor | `string` | 手机号掩码颜色（hex） |
+| numberSize  | `number` | 手机号字号            |
+
+### Slogan
+
+| 参数            | 类型      | 说明               |
+| --------------- | --------- | ------------------ |
+| sloganText      | `string`  | slogan 文案        |
+| sloganIsHidden  | `boolean` | 是否隐藏 slogan    |
+| sloganTextColor | `string`  | slogan 颜色（hex） |
+
+### 登录按钮
+
+| 参数              | 类型     | 说明                    |
+| ----------------- | -------- | ----------------------- |
+| mainColor         | `string` | 登录按钮背景色（hex）   |
+| loginBtnText      | `string` | 登录按钮文案            |
+| loginBtnTextColor | `string` | 登录按钮文字颜色（hex） |
+| loginBtnTextSize  | `number` | 登录按钮文字大小        |
+
+### 切换按钮
+
+| 参数              | 类型      | 说明                    |
+| ----------------- | --------- | ----------------------- |
+| changeBtnTitle    | `string`  | "切换其他登录方式" 文案 |
+| changeBtnIsHidden | `boolean` | 是否隐藏切换按钮        |
+
+### 协议和 CheckBox
+
+| 参数              | 类型      | 说明                                 |
+| ----------------- | --------- | ------------------------------------ |
+| privacyName       | `string`  | 协议1名称                            |
+| privacyUrl        | `string`  | 协议1链接                            |
+| privacyTwoName    | `string`  | 协议2名称                            |
+| privacyTwoUrl     | `string`  | 协议2链接                            |
+| privacyThreeName  | `string`  | 协议3名称                            |
+| privacyThreeUrl   | `string`  | 协议3链接                            |
+| checkBoxIsChecked | `boolean` | checkbox 默认是否勾选                |
+| checkBoxIsHidden  | `boolean` | 是否隐藏 checkbox                    |
+| privacyBaseColor  | `string`  | 协议非点击文案颜色（hex）            |
+| privacyColor      | `string`  | 协议点击文案颜色（hex）              |
+| privacyPreText    | `string`  | 协议前缀文案（默认"我已阅读并同意"） |
+| privacySufText    | `string`  | 协议后缀文案                         |
+| privacyAlignment  | `number`  | 协议对齐方式：`0`=左 `1`=中 `2`=右   |
+
+### 背景
+
+| 参数            | 类型     | 说明                |
+| --------------- | -------- | ------------------- |
+| backgroundColor | `string` | 授权页背景色（hex） |
+
+### 二次弹窗
+
+未勾选协议时点击登录按钮，弹出二次确认弹窗。
+
+| 参数                        | 类型      | 说明                       |
+| --------------------------- | --------- | -------------------------- |
+| privacyAlertIsNeedShow      | `boolean` | 是否启用二次确认弹窗       |
+| privacyAlertIsNeedAutoLogin | `boolean` | 点击弹窗按钮后是否自动登录 |
+| privacyAlertTitleContent    | `string`  | 弹窗标题                   |
+| privacyAlertBtnContent      | `string`  | 弹窗按钮文案               |
+
+### 动画
+
+| 参数             | 类型     | 说明                                                      |
+| ---------------- | -------- | --------------------------------------------------------- |
+| presentDirection | `number` | 授权页弹出方向（仅 iOS）：`0`=底部 `1`=右 `2`=顶部 `3`=左 |
+
+## 错误码
+
+通过 `catch (e)` 中的 `e.code` 获取，可使用 `AliAuthErrorCode` 常量判断：
+
+| 常量                       | 值     | 说明                   |
+| -------------------------- | ------ | ---------------------- |
+| SUCCESS                    | 600000 | 成功获取 Token         |
+| LOGIN_PAGE_PRESENT_SUCCESS | 600001 | 授权页唤起成功         |
+| LOGIN_PAGE_PRESENT_FAILED  | 600002 | 授权页唤起失败         |
+| GET_OPERATOR_INFO_FAILED   | 600004 | 获取运营商配置信息失败 |
+| NO_SIM_CARD                | 600007 | 未检测到 SIM 卡        |
+| NO_CELLULAR_NETWORK        | 600008 | 蜂窝网络未开启或不稳定 |
+| UNKNOWN_OPERATOR           | 600009 | 无法判断运营商         |
+| UNKNOWN_ERROR              | 600010 | 未知异常               |
+| GET_TOKEN_FAILED           | 600011 | 获取 Token 失败        |
+| GET_MASK_PHONE_FAILED      | 600012 | 预取号失败             |
+| TIMEOUT                    | 600015 | 接口超时               |
+| AUTH_FAILED                | 600017 | AppID/AppKey 解析失败  |
+| USER_CANCEL                | 700000 | 用户点击返回取消登录   |
+| USER_SWITCH                | 700001 | 用户点击切换按钮       |
+| CLICK_LOGIN_BTN            | 700002 | 用户点击登录按钮       |
+| CLICK_CHECKBOX             | 700003 | 用户点击 CheckBox      |
+| CLICK_PROTOCOL             | 700004 | 用户点击协议           |
+
+## 环境要求
+
+- React Native >= 0.81
+- iOS >= 12.0
+- Android minSdkVersion >= 24
+- Xcode >= 15
+- JDK 17
 
 ## License
 
 MIT
-
----
-
-Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob)

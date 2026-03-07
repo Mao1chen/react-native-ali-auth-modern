@@ -4,85 +4,340 @@ import android.graphics.Color
 import com.facebook.react.bridge.*
 import com.mobile.auth.gatewayauth.AuthUIConfig
 import com.mobile.auth.gatewayauth.TokenResultListener
+import com.mobile.auth.gatewayauth.PreLoginResultListener
 import com.mobile.auth.gatewayauth.model.TokenRet
 import com.mobile.auth.gatewayauth.PhoneNumberAuthHelper
 
 class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuthModernSpec(reactContext) {
 
-    private var mPhoneNumberAuthHelper: PhoneNumberAuthHelper =
-        PhoneNumberAuthHelper.getInstance(reactContext, null)
-    // native model ts name
-    override fun getName(): String = "AliAuthModern"
+    companion object {
+        const val NAME = "AliAuthModern"
+    }
+
+    private var mPhoneNumberAuthHelper: PhoneNumberAuthHelper? = null
+
+    override fun getName(): String = NAME
 
     // 初始化 SDK
+
     override fun init(code: String, promise: Promise) {
-        mPhoneNumberAuthHelper.setAuthSDKInfo(code)
-        promise.resolve(true)
+        try {
+            mPhoneNumberAuthHelper = PhoneNumberAuthHelper.getInstance(reactApplicationContext, null)
+            mPhoneNumberAuthHelper?.setAuthSDKInfo(code)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("INIT_ERROR", "SDK 初始化失败: ${e.message}")
+        }
     }
 
     // 执行登录
+
     override fun login(config: ReadableMap, promise: Promise) {
-        val uiBuilder = AuthUIConfig.Builder() // 设置android上依赖映射的逻辑
-        if (config.hasKey("mainColor")) { // 登录按钮颜色
+        val helper = mPhoneNumberAuthHelper
+        if (helper == null) {
+            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+            return
+        }
+
+        val uiBuilder = AuthUIConfig.Builder()
+
+        // 导航栏
+        if (config.hasKey("navColor")) {
+            uiBuilder.setNavColor(Color.parseColor(config.getString("navColor")))
+        }
+        if (config.hasKey("navTitle")) {
+            uiBuilder.setNavText(config.getString("navTitle"))
+        }
+        if (config.hasKey("navTitleColor")) {
+            uiBuilder.setNavTextColor(Color.parseColor(config.getString("navTitleColor")))
+        }
+        if (config.hasKey("navTitleSize")) {
+            uiBuilder.setNavTextSizeDp(config.getInt("navTitleSize"))
+        }
+        if (config.hasKey("navIsHidden")) {
+            uiBuilder.setNavColor(Color.TRANSPARENT)
+            uiBuilder.setNavText("")
+        }
+        if (config.hasKey("hideNavBackItem")) {
+            uiBuilder.setNavReturnImgPath("")
+        }
+
+        // Logo
+        if (config.hasKey("logoIsHidden")) {
+            uiBuilder.setLogoHidden(config.getBoolean("logoIsHidden"))
+        }
+        if (config.hasKey("logoWidth")) {
+            uiBuilder.setLogoWidth(config.getInt("logoWidth"))
+        }
+        if (config.hasKey("logoHeight")) {
+            uiBuilder.setLogoHeight(config.getInt("logoHeight"))
+        }
+
+        // 号码
+        if (config.hasKey("numberColor")) {
+            uiBuilder.setNumberColor(Color.parseColor(config.getString("numberColor")))
+        }
+        if (config.hasKey("numberSize")) {
+            uiBuilder.setNumberSizeDp(config.getInt("numberSize"))
+        }
+
+        // Slogan
+        if (config.hasKey("sloganIsHidden")) {
+            uiBuilder.setSloganHidden(config.getBoolean("sloganIsHidden"))
+        }
+        if (config.hasKey("sloganText")) {
+            uiBuilder.setSloganText(config.getString("sloganText"))
+        }
+        if (config.hasKey("sloganTextColor")) {
+            uiBuilder.setSloganTextColor(Color.parseColor(config.getString("sloganTextColor")))
+        }
+
+        // 登录按钮
+        if (config.hasKey("mainColor")) {
             val colorStr = config.getString("mainColor")
             val drawable = android.graphics.drawable.GradientDrawable()
             drawable.setColor(Color.parseColor(colorStr))
-            drawable.cornerRadius = 10f // Optional default corner radius
+            drawable.cornerRadius = 10f
             uiBuilder.setLogBtnBackgroundDrawable(drawable)
         }
-        // JS传过来的点击隐私协议和用户服务协议
+        if (config.hasKey("loginBtnText")) {
+            uiBuilder.setLogBtnText(config.getString("loginBtnText"))
+        }
+        if (config.hasKey("loginBtnTextColor")) {
+            uiBuilder.setLogBtnTextColor(Color.parseColor(config.getString("loginBtnTextColor")))
+        }
+        if (config.hasKey("loginBtnTextSize")) {
+            uiBuilder.setLogBtnTextSizeDp(config.getInt("loginBtnTextSize"))
+        }
+
+        // 切换按钮
+        if (config.hasKey("changeBtnIsHidden")) {
+            uiBuilder.setSwitchAccHidden(config.getBoolean("changeBtnIsHidden"))
+        }
+        if (config.hasKey("changeBtnTitle")) {
+            uiBuilder.setSwitchAccText(config.getString("changeBtnTitle"))
+        }
+
+        // 协议
         if (config.hasKey("privacyName") && config.hasKey("privacyUrl")) {
             uiBuilder.setAppPrivacyOne(config.getString("privacyName"), config.getString("privacyUrl"))
         }
-        mPhoneNumberAuthHelper.setAuthUIConfig(uiBuilder.create())
-        // 设置监听回调
-        mPhoneNumberAuthHelper.setAuthListener(object : TokenResultListener {
-          override fun onTokenSuccess(json: String) {
-            val tokenRet = try {
-              TokenRet.fromJson(json)
-            } catch (e: Exception) {
-              promise.reject("PARSE_ERROR", "解析阿里云返回数据失败")
-              mPhoneNumberAuthHelper.quitLoginPage()
-              return
-            }
+        if (config.hasKey("privacyTwoName") && config.hasKey("privacyTwoUrl")) {
+            uiBuilder.setAppPrivacyTwo(config.getString("privacyTwoName"), config.getString("privacyTwoUrl"))
+        }
+        if (config.hasKey("privacyThreeName") && config.hasKey("privacyThreeUrl")) {
+            uiBuilder.setAppPrivacyThree(config.getString("privacyThreeName"), config.getString("privacyThreeUrl"))
+        }
+        if (config.hasKey("checkBoxIsChecked")) {
+            helper.setProtocolChecked(config.getBoolean("checkBoxIsChecked"))
+        }
+        if (config.hasKey("checkBoxIsHidden")) {
+            uiBuilder.setCheckboxHidden(config.getBoolean("checkBoxIsHidden"))
+        }
+        if (config.hasKey("privacyBaseColor") && config.hasKey("privacyColor")) {
+            uiBuilder.setAppPrivacyColor(
+                Color.parseColor(config.getString("privacyBaseColor")),
+                Color.parseColor(config.getString("privacyColor"))
+            )
+        }
+        if (config.hasKey("privacyPreText")) {
+            uiBuilder.setPrivacyConectTexts(arrayOf(config.getString("privacyPreText")))
+        }
+        if (config.hasKey("privacyAlignment")) {
+            uiBuilder.setPrivacyAlertContentAlignment(config.getInt("privacyAlignment"))
+        }
 
-            android.util.Log.d("AliAuth", "TokenRet Code: ${tokenRet.code}")
+        // 背景
+        if (config.hasKey("backgroundColor")) {
+            val bgDrawable = android.graphics.drawable.ColorDrawable(Color.parseColor(config.getString("backgroundColor")))
+            uiBuilder.setPageBackgroundDrawable(bgDrawable)
+        }
 
-            when (tokenRet.code) {
-              "600000" -> {
-                promise.resolve(tokenRet.token)
-                mPhoneNumberAuthHelper.quitLoginPage()
-              }
-              "700001" -> {
-                promise.reject("USER_CANCEL", "用户取消登录")
-                mPhoneNumberAuthHelper.quitLoginPage()
-              }
-              "600011" -> {
-                promise.reject("NO_SIM_CARD", "手机未插卡或未开启数据网络")
-                mPhoneNumberAuthHelper.quitLoginPage()
-              }
-              "600017" -> {
-                promise.reject("AUTH_FAILED", "鉴权失败：请检查后台包名和签名MD5")
-                mPhoneNumberAuthHelper.quitLoginPage()
-              }
-              else -> {
-                promise.reject(tokenRet.code, "登录失败，错误码：${tokenRet.code}")
-                mPhoneNumberAuthHelper.quitLoginPage()
-              }
+        // 二次弹窗
+        if (config.hasKey("privacyAlertIsNeedShow")) {
+            uiBuilder.setPrivacyAlertIsNeedShow(config.getBoolean("privacyAlertIsNeedShow"))
+        }
+        if (config.hasKey("privacyAlertIsNeedAutoLogin")) {
+            uiBuilder.setPrivacyAlertIsNeedAutoLogin(config.getBoolean("privacyAlertIsNeedAutoLogin"))
+        }
+        if (config.hasKey("privacyAlertTitleContent")) {
+            uiBuilder.setPrivacyAlertTitleContent(config.getString("privacyAlertTitleContent"))
+        }
+        if (config.hasKey("privacyAlertBtnContent")) {
+            uiBuilder.setPrivacyAlertBtnContent(config.getString("privacyAlertBtnContent"))
+        }
+
+        helper.setAuthUIConfig(uiBuilder.create())
+
+        helper.setAuthListener(object : TokenResultListener {
+            override fun onTokenSuccess(json: String) {
+                val tokenRet = try {
+                    TokenRet.fromJson(json)
+                } catch (e: Exception) {
+                    promise.reject("PARSE_ERROR", "解析阿里云返回数据失败")
+                    return
+                }
+
+                android.util.Log.d("AliAuth", "TokenRet Code: ${tokenRet.code}")
+
+                when (tokenRet.code) {
+                    "600000" -> {
+                        promise.resolve(tokenRet.token)
+                    }
+                    "700000", "700001" -> {
+                        promise.reject(tokenRet.code, "用户取消登录")
+                    }
+                    "600011" -> {
+                        promise.reject(tokenRet.code, "手机未插卡或未开启数据网络")
+                    }
+                    "600017" -> {
+                        promise.reject(tokenRet.code, "鉴权失败：请检查后台包名和签名MD5")
+                    }
+                    else -> {
+                        promise.reject(tokenRet.code, "登录失败，错误码：${tokenRet.code}")
+                    }
+                }
             }
-          }
 
             override fun onTokenFailed(json: String) {
                 val tokenRet = TokenRet.fromJson(json)
                 promise.reject(tokenRet.code, tokenRet.msg)
-                mPhoneNumberAuthHelper.quitLoginPage()
             }
         })
-        // 拉起授权页
-        mPhoneNumberAuthHelper.getLoginToken(reactApplicationContext, 5000)
+
+        helper.getLoginToken(reactApplicationContext, 5000)
     }
+
     // 退出登录页
+
     override fun quitLoginPage() {
-        mPhoneNumberAuthHelper.quitLoginPage()
+        mPhoneNumberAuthHelper?.quitLoginPage()
+    }
+
+    // 获取 SDK 版本号
+
+    override fun getVersion(promise: Promise) {
+        try {
+            val version = PhoneNumberAuthHelper.getVersion()
+            promise.resolve(version ?: "")
+        } catch (e: Exception) {
+            promise.resolve("")
+        }
+    }
+
+    // 检查环境是否支持
+
+    override fun checkEnvAvailable(type: Double, promise: Promise) {
+        val helper = mPhoneNumberAuthHelper
+        if (helper == null) {
+            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+            return
+        }
+        try {
+            val serviceType = if (type.toInt() == 1)
+                PhoneNumberAuthHelper.SERVICE_TYPE_AUTH
+            else
+                PhoneNumberAuthHelper.SERVICE_TYPE_LOGIN
+            helper.checkEnvAvailable(serviceType)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("CHECK_ERROR", "环境检查失败: ${e.message}")
+        }
+    }
+
+    // 加速拉起授权页
+
+    override fun accelerateLoginPage(timeout: Double, promise: Promise) {
+        val helper = mPhoneNumberAuthHelper
+        if (helper == null) {
+            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+            return
+        }
+        helper.accelerateLoginPage(timeout.toInt(), object : PreLoginResultListener {
+            override fun onTokenSuccess(vendor: String?) {
+                promise.resolve(true)
+            }
+            override fun onTokenFailed(vendor: String?, errorCode: String?) {
+                promise.reject(errorCode ?: "UNKNOWN", "加速失败")
+            }
+        })
+    }
+
+    // 加速本机号码校验
+
+    override fun accelerateVerify(timeout: Double, promise: Promise) {
+        val helper = mPhoneNumberAuthHelper
+        if (helper == null) {
+            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+            return
+        }
+        helper.accelerateVerify(timeout.toInt(), object : PreLoginResultListener {
+            override fun onTokenSuccess(vendor: String?) {
+                promise.resolve(true)
+            }
+            override fun onTokenFailed(vendor: String?, errorCode: String?) {
+                promise.reject(errorCode ?: "UNKNOWN", "加速失败")
+            }
+        })
+    }
+
+    // 获取本机号码校验Token
+
+    override fun getVerifyToken(timeout: Double, promise: Promise) {
+        val helper = mPhoneNumberAuthHelper
+        if (helper == null) {
+            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+            return
+        }
+        helper.setAuthListener(object : TokenResultListener {
+            override fun onTokenSuccess(json: String) {
+                val tokenRet = try { TokenRet.fromJson(json) } catch (e: Exception) {
+                    promise.reject("PARSE_ERROR", "解析返回数据失败")
+                    return
+                }
+                if (tokenRet.code == "600000") {
+                    promise.resolve(tokenRet.token)
+                } else {
+                    promise.reject(tokenRet.code, tokenRet.msg)
+                }
+            }
+            override fun onTokenFailed(json: String) {
+                val tokenRet = TokenRet.fromJson(json)
+                promise.reject(tokenRet.code, tokenRet.msg)
+            }
+        })
+        helper.getVerifyToken(timeout.toInt())
+    }
+
+    // 手动隐藏登录loading
+
+    override fun hideLoginLoading() {
+        mPhoneNumberAuthHelper?.hideLoginLoading()
+    }
+
+    // 设置checkbox选中状态
+
+    override fun setCheckboxIsChecked(checked: Boolean) {
+        mPhoneNumberAuthHelper?.setProtocolChecked(checked)
+    }
+
+    // 查询checkbox是否勾选
+
+    override fun queryCheckBoxIsChecked(promise: Promise) {
+        val result = mPhoneNumberAuthHelper?.queryCheckBoxIsChecked() ?: false
+        promise.resolve(result)
+    }
+
+    // 获取当前运营商名称
+
+    override fun getCurrentCarrierName(promise: Promise) {
+        val name = mPhoneNumberAuthHelper?.currentCarrierName ?: ""
+        promise.resolve(name)
+    }
+
+    // 关闭二次授权弹窗
+
+    override fun closePrivacyAlertView() {
+        mPhoneNumberAuthHelper?.quitPrivacyPage()
     }
 }
