@@ -4,6 +4,11 @@
 
 阿里云号码认证（一键登录）React Native 模块，基于 TurboModule 架构，支持 React Native 0.81+、Expo 54+。
 
+<p align="center">
+  <img src="assets/wecom-temp-155322-49db554a9e7863f0114d141ea5cce8ae.jpg" width="400" />
+  <img src="assets/wecom-temp-123243-a55a22d4dcb43d61bd013ea93fa4b92b.jpg" width="400" />
+</p>
+
 ## 安装
 
 ```bash
@@ -184,11 +189,12 @@ try {
 
 ### Logo
 
-| 参数         | 类型      | 说明          |
-| ------------ | --------- | ------------- |
-| logoIsHidden | `boolean` | 是否隐藏 Logo |
-| logoWidth    | `number`  | Logo 宽度     |
-| logoHeight   | `number`  | Logo 高度     |
+| 参数         | 类型      | 说明                                                                   |
+| ------------ | --------- | ---------------------------------------------------------------------- |
+| logoIsHidden | `boolean` | 是否隐藏 Logo                                                          |
+| logoImage    | `string`  | Logo 图片名称（需打包在原生工程中，如 Android drawable 或 iOS Assets） |
+| logoWidth    | `number`  | Logo 宽度                                                              |
+| logoHeight   | `number`  | Logo 高度                                                              |
 
 ### 号码
 

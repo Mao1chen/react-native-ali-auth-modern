@@ -23,6 +23,8 @@ export interface AliAuthUIConfig {
   // Logo
   /** 是否隐藏 logo */
   logoIsHidden?: boolean;
+  /** logo 图片名称（需打包在原生工程中，如 Android drawable 或 iOS resource） */
+  logoImage?: string;
   /** logo 宽度 */
   logoWidth?: number;
   /** logo 高度 */

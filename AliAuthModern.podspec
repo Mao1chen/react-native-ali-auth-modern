@@ -16,6 +16,7 @@ Pod::Spec.new do |s|
   s.source_files = "ios/**/*.{h,m,mm,swift,cpp}"
   s.private_header_files = "ios/**/*.h"
   s.vendored_frameworks = "ios/Frameworks/*.xcframework"
+  s.resources = "ios/Frameworks/ATAuthSDK.xcframework/ios-arm64/ATAuthSDK.framework/ATAuthSDK.bundle"
 
   install_modules_dependencies(s)
 end

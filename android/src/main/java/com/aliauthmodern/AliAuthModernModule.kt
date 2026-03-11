@@ -66,6 +66,9 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
         if (config.hasKey("logoIsHidden")) {
             uiBuilder.setLogoHidden(config.getBoolean("logoIsHidden"))
         }
+        if (config.hasKey("logoImage")) {
+            uiBuilder.setLogoImgPath(config.getString("logoImage"))
+        }
         if (config.hasKey("logoWidth")) {
             uiBuilder.setLogoWidth(config.getInt("logoWidth"))
         }
@@ -169,11 +172,16 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
 
         helper.setAuthUIConfig(uiBuilder.create())
 
+        var isPromiseResolved = false
+
         helper.setAuthListener(object : TokenResultListener {
             override fun onTokenSuccess(json: String) {
+                if (isPromiseResolved) return
+
                 val tokenRet = try {
                     TokenRet.fromJson(json)
                 } catch (e: Exception) {
+                    isPromiseResolved = true
                     promise.reject("PARSE_ERROR", "解析阿里云返回数据失败")
                     return
                 }
@@ -182,24 +190,35 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
 
                 when (tokenRet.code) {
                     "600000" -> {
+                        isPromiseResolved = true
                         promise.resolve(tokenRet.token)
                     }
                     "700000", "700001" -> {
+                        isPromiseResolved = true
                         promise.reject(tokenRet.code, "用户取消登录")
                     }
                     "600011" -> {
+                        isPromiseResolved = true
                         promise.reject(tokenRet.code, "手机未插卡或未开启数据网络")
                     }
                     "600017" -> {
+                        isPromiseResolved = true
                         promise.reject(tokenRet.code, "鉴权失败：请检查后台包名和签名MD5")
                     }
+                    "700002", "700003", "700004", "600001", "600002" -> {
+                        // SDK各种中间态回调：点击登录、点击CheckBox、点击协议、唤起成功等
+                        // 忽略中间状态，不触发 Promise resolve/reject
+                    }
                     else -> {
+                        isPromiseResolved = true
                         promise.reject(tokenRet.code, "登录失败，错误码：${tokenRet.code}")
                     }
                 }
             }
 
             override fun onTokenFailed(json: String) {
+                if (isPromiseResolved) return
+                isPromiseResolved = true
                 val tokenRet = TokenRet.fromJson(json)
                 promise.reject(tokenRet.code, tokenRet.msg)
             }

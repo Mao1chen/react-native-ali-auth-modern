@@ -91,6 +91,9 @@ RCT_EXPORT_METHOD(login:(NSDictionary *)config
     if (config[@"logoIsHidden"]) {
         model.logoIsHidden = [config[@"logoIsHidden"] boolValue];
     }
+    if (config[@"logoImage"]) {
+        model.logoImage = [UIImage imageNamed:config[@"logoImage"]];
+    }
     if (config[@"logoWidth"] && config[@"logoHeight"]) {
         CGFloat lw = [config[@"logoWidth"] floatValue];
         CGFloat lh = [config[@"logoHeight"] floatValue];
@@ -197,27 +200,37 @@ RCT_EXPORT_METHOD(login:(NSDictionary *)config
         rootVC = rootVC.presentedViewController;
     }
 
+    __block BOOL isResolved = NO;
+
     [[TXCommonHandler sharedInstance] getLoginTokenWithTimeout:5.0
                                                     controller:rootVC
                                                          model:model
                                                       complete:^(NSDictionary * _Nonnull resultDic) {
+
+        if (isResolved) return;
 
         NSString *code = resultDic[@"resultCode"];
 
         if ([code isEqualToString:PNSCodeSuccess]) {
             NSString *token = resultDic[@"token"];
             if (token && token.length > 0) {
+                isResolved = YES;
                 resolve(token);
             } else {
+                isResolved = YES;
                 reject(@"NO_TOKEN", @"返回结果成功，但token为空", nil);
             }
         } else if ([code isEqualToString:PNSCodeLoginControllerClickChangeBtn] || [code isEqualToString:PNSCodeLoginControllerClickCancel]) {
+            isResolved = YES;
             reject(code, @"用户取消登录", nil);
         } else if ([code isEqualToString:@"600011"]) {
+            isResolved = YES;
             reject(code, @"手机未插卡或未开启数据网络", nil);
         } else if ([code isEqualToString:@"600017"]) {
+            isResolved = YES;
             reject(code, @"鉴权失败：请检查后台包名和签名MD5", nil);
         } else if ([code isEqualToString:PNSCodeInterfaceTimeout]) {
+            isResolved = YES;
             reject(code, @"获取Token超时", nil);
         } else {
             if ([code isEqualToString:PNSCodeLoginControllerClickLoginBtn] ||
@@ -227,6 +240,7 @@ RCT_EXPORT_METHOD(login:(NSDictionary *)config
                 [code isEqualToString:PNSCodeLoginControllerPresentFailed]) {
                 // 中间态，不触发 reject
             } else {
+                isResolved = YES;
                 reject(code, [NSString stringWithFormat:@"登录失败，错误码：%@", code], nil);
             }
         }

@@ -1,6 +1,6 @@
 {
   "name": "react-native-ali-auth-modern",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Aliyun One-Pass Login (Mobile Number Auth) for React Native. Supports TurboModule, RN 0.81+, and Expo 54+.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
