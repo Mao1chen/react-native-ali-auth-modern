@@ -252,16 +252,34 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
             promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
             return
         }
-        try {
-            val serviceType = if (type.toInt() == 1)
-                PhoneNumberAuthHelper.SERVICE_TYPE_AUTH
-            else
-                PhoneNumberAuthHelper.SERVICE_TYPE_LOGIN
-            helper.checkEnvAvailable(serviceType)
-            promise.resolve(true)
-        } catch (e: Exception) {
-            promise.reject("CHECK_ERROR", "环境检查失败: ${e.message}")
-        }
+
+        var isPromiseResolved = false
+
+        helper.setAuthListener(object : TokenResultListener {
+            override fun onTokenSuccess(json: String) {
+                if (isPromiseResolved) return
+                isPromiseResolved = true
+                promise.resolve(true)
+            }
+
+            override fun onTokenFailed(json: String) {
+                if (isPromiseResolved) return
+                isPromiseResolved = true
+                try {
+                    val tokenRet = TokenRet.fromJson(json)
+                    promise.reject(tokenRet.code, tokenRet.msg)
+                } catch (e: Exception) {
+                    promise.reject("CHECK_ERROR", "环境检查返回未知错误")
+                }
+            }
+        })
+
+        val serviceType = if (type.toInt() == 1)
+            PhoneNumberAuthHelper.SERVICE_TYPE_AUTH
+        else
+            PhoneNumberAuthHelper.SERVICE_TYPE_LOGIN
+
+        helper.checkEnvAvailable(serviceType)
     }
 
     // 加速拉起授权页
