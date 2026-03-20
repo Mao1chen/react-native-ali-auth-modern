@@ -21,12 +21,27 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
     // 初始化 SDK
 
     override fun init(code: String, promise: Promise) {
-        try {
-            mPhoneNumberAuthHelper = PhoneNumberAuthHelper.getInstance(reactApplicationContext, null)
-            mPhoneNumberAuthHelper?.setAuthSDKInfo(code)
-            promise.resolve(true)
-        } catch (e: Exception) {
-            promise.reject("INIT_ERROR", "SDK 初始化失败: ${e.message}")
+        UiThreadUtil.runOnUiThread {
+            try {
+                val dummyListener = object : TokenResultListener {
+                    override fun onTokenSuccess(s: String?) {}
+                    override fun onTokenFailed(s: String?) {}
+                }
+                
+                // 阿里云推荐优先使用 Activity Context 避免有些设备获取底层服务失败
+                val context = currentActivity ?: reactApplicationContext
+                mPhoneNumberAuthHelper = PhoneNumberAuthHelper.getInstance(context, dummyListener)
+                
+                if (mPhoneNumberAuthHelper == null) {
+                    promise.reject("INIT_ERROR", "SDK 初始化失败: getInstance 返回 null，请检查依赖是否包含所有平台so库，或是SDK自身内部异常。")
+                    return@runOnUiThread
+                }
+
+                mPhoneNumberAuthHelper?.setAuthSDKInfo(code)
+                promise.resolve(true)
+            } catch (e: Exception) {
+                promise.reject("INIT_ERROR", "SDK 初始化异常: ${e.message}")
+            }
         }
     }
 
@@ -225,7 +240,7 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
         })
 
         helper.getLoginToken(reactApplicationContext, 5000)
-    }
+        }
 
     // 退出登录页
 
@@ -248,103 +263,121 @@ class AliAuthModernModule(reactContext: ReactApplicationContext) : NativeAliAuth
 
     override fun checkEnvAvailable(type: Double, promise: Promise) {
         val helper = mPhoneNumberAuthHelper
-        if (helper == null) {
-            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
-            return
-        }
-
-        var isPromiseResolved = false
-
-        helper.setAuthListener(object : TokenResultListener {
-            override fun onTokenSuccess(json: String) {
-                if (isPromiseResolved) return
-                isPromiseResolved = true
-                promise.resolve(true)
+            if (helper == null) {
+                promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+                return
             }
 
-            override fun onTokenFailed(json: String) {
-                if (isPromiseResolved) return
-                isPromiseResolved = true
-                try {
-                    val tokenRet = TokenRet.fromJson(json)
-                    promise.reject(tokenRet.code, tokenRet.msg)
-                } catch (e: Exception) {
-                    promise.reject("CHECK_ERROR", "环境检查返回未知错误")
+            var isPromiseResolved = false
+
+            helper.setAuthListener(object : TokenResultListener {
+                override fun onTokenSuccess(json: String) {
+                    if (isPromiseResolved) return
+                    isPromiseResolved = true
+                    promise.resolve(true)
                 }
-            }
-        })
 
-        val serviceType = if (type.toInt() == 1)
-            PhoneNumberAuthHelper.SERVICE_TYPE_AUTH
-        else
-            PhoneNumberAuthHelper.SERVICE_TYPE_LOGIN
+                override fun onTokenFailed(json: String) {
+                    if (isPromiseResolved) return
+                    isPromiseResolved = true
+                    try {
+                        val tokenRet = TokenRet.fromJson(json)
+                        promise.reject(tokenRet.code, tokenRet.msg)
+                    } catch (e: Exception) {
+                        promise.reject("CHECK_ERROR", "环境检查返回未知错误")
+                    }
+                }
+            })
 
-        helper.checkEnvAvailable(serviceType)
-    }
+            val serviceType = if (type.toInt() == 1)
+                PhoneNumberAuthHelper.SERVICE_TYPE_AUTH
+            else
+                PhoneNumberAuthHelper.SERVICE_TYPE_LOGIN
+
+            helper.checkEnvAvailable(serviceType)
+        }
 
     // 加速拉起授权页
 
     override fun accelerateLoginPage(timeout: Double, promise: Promise) {
         val helper = mPhoneNumberAuthHelper
-        if (helper == null) {
-            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
-            return
+            if (helper == null) {
+                promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+                return
+            }
+            helper.accelerateLoginPage(timeout.toInt(), object : PreLoginResultListener {
+                override fun onTokenSuccess(vendor: String?) {
+                    promise.resolve(true)
+                }
+                override fun onTokenFailed(vendor: String?, ret: String?) {
+                    try {
+                        if (ret != null && ret.startsWith("{")) {
+                            val tokenRet = TokenRet.fromJson(ret)
+                            promise.reject(tokenRet.code, tokenRet.msg)
+                        } else {
+                            promise.reject(ret ?: "UNKNOWN", "加速失败")
+                        }
+                    } catch (e: Exception) {
+                        promise.reject("ACCELERATE_ERROR", "加速失败，且解析错误信息异常: $ret")
+                    }
+                }
+            })
         }
-        helper.accelerateLoginPage(timeout.toInt(), object : PreLoginResultListener {
-            override fun onTokenSuccess(vendor: String?) {
-                promise.resolve(true)
-            }
-            override fun onTokenFailed(vendor: String?, errorCode: String?) {
-                promise.reject(errorCode ?: "UNKNOWN", "加速失败")
-            }
-        })
-    }
 
     // 加速本机号码校验
 
     override fun accelerateVerify(timeout: Double, promise: Promise) {
         val helper = mPhoneNumberAuthHelper
-        if (helper == null) {
-            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
-            return
+            if (helper == null) {
+                promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+                return
+            }
+            helper.accelerateVerify(timeout.toInt(), object : PreLoginResultListener {
+                override fun onTokenSuccess(vendor: String?) {
+                    promise.resolve(true)
+                }
+                override fun onTokenFailed(vendor: String?, ret: String?) {
+                    try {
+                        if (ret != null && ret.startsWith("{")) {
+                            val tokenRet = TokenRet.fromJson(ret)
+                            promise.reject(tokenRet.code, tokenRet.msg)
+                        } else {
+                            promise.reject(ret ?: "UNKNOWN", "加速校验失败")
+                        }
+                    } catch (e: Exception) {
+                        promise.reject("ACCELERATE_VERIFY_ERROR", "加速校验失败，解析异常: $ret")
+                    }
+                }
+            })
         }
-        helper.accelerateVerify(timeout.toInt(), object : PreLoginResultListener {
-            override fun onTokenSuccess(vendor: String?) {
-                promise.resolve(true)
-            }
-            override fun onTokenFailed(vendor: String?, errorCode: String?) {
-                promise.reject(errorCode ?: "UNKNOWN", "加速失败")
-            }
-        })
-    }
 
     // 获取本机号码校验Token
 
     override fun getVerifyToken(timeout: Double, promise: Promise) {
         val helper = mPhoneNumberAuthHelper
-        if (helper == null) {
-            promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
-            return
-        }
-        helper.setAuthListener(object : TokenResultListener {
-            override fun onTokenSuccess(json: String) {
-                val tokenRet = try { TokenRet.fromJson(json) } catch (e: Exception) {
-                    promise.reject("PARSE_ERROR", "解析返回数据失败")
-                    return
+            if (helper == null) {
+                promise.reject("NOT_INITIALIZED", "请先调用 init() 初始化 SDK")
+                return
+            }
+            helper.setAuthListener(object : TokenResultListener {
+                override fun onTokenSuccess(json: String) {
+                    val tokenRet = try { TokenRet.fromJson(json) } catch (e: Exception) {
+                        promise.reject("PARSE_ERROR", "解析返回数据失败")
+                        return
+                    }
+                    if (tokenRet.code == "600000") {
+                        promise.resolve(tokenRet.token)
+                    } else {
+                        promise.reject(tokenRet.code, tokenRet.msg)
+                    }
                 }
-                if (tokenRet.code == "600000") {
-                    promise.resolve(tokenRet.token)
-                } else {
+                override fun onTokenFailed(json: String) {
+                    val tokenRet = TokenRet.fromJson(json)
                     promise.reject(tokenRet.code, tokenRet.msg)
                 }
-            }
-            override fun onTokenFailed(json: String) {
-                val tokenRet = TokenRet.fromJson(json)
-                promise.reject(tokenRet.code, tokenRet.msg)
-            }
-        })
-        helper.getVerifyToken(timeout.toInt())
-    }
+            })
+            helper.getVerifyToken(timeout.toInt())
+        }
 
     // 手动隐藏登录loading
 
